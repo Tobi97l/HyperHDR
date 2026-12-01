@@ -9,6 +9,8 @@ add_library(grabber-DX OBJECT ${GRABBER_DX_SOURCES} )
 target_link_libraries(grabber-DX
 	Qt${Qt_VERSION}::Core
 	Qt${Qt_VERSION}::Network
+	windowsapp
+	user32
 )
 
 if(USE_PRECOMPILED_HEADERS AND COMMAND target_precompile_headers)

@@ -621,11 +621,21 @@ $(document).ready( function(){
 		window.schema.systemGrabber.properties.device.options = {};
 		window.schema.systemGrabber.properties.device.options.enum_titles = ["edt_conf_enum_automatic"];
 		
+		var modeNames = window.serverInfo.systemGrabbers.mode_names || {};
 		for(var i = 0; i < window.serverInfo.systemGrabbers.modes.length; i++)
 		{
-			var name = (window.serverInfo.systemGrabbers.modes[i]).toString();			
+			var name = (window.serverInfo.systemGrabbers.modes[i]).toString();
 			window.schema.systemGrabber.properties.device.enum.push(name);
-			window.schema.systemGrabber.properties.device.options.enum_titles.push(name);
+			window.schema.systemGrabber.properties.device.options.enum_titles.push(modeNames[name] || name);
+		}
+
+		// Keep disconnected monitors and legacy DISPLAY selections. Otherwise the
+		// select editor silently coerces unknown saved values to its first item: auto.
+		var savedSystemDevice = window.serverConfig.systemGrabber.device;
+		if (savedSystemDevice && window.schema.systemGrabber.properties.device.enum.indexOf(savedSystemDevice) < 0)
+		{
+			window.schema.systemGrabber.properties.device.enum.push(savedSystemDevice);
+			window.schema.systemGrabber.properties.device.options.enum_titles.push(savedSystemDevice);
 		}
 		
 		$('#conf_cont').append(createOptPanel('<svg data-src="svg/capturing_software.svg" fill="currentColor" class="svg4hyperhdr"></svg>', $.i18n("edt_conf_system_heading_title"), 'editor_container_system_device', 'btn_submit_systemGrabber'));

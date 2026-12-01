@@ -48,6 +48,7 @@
 #include <QCoreApplication>
 
 #include <grabber/windows/DX/DxGrabber.h>
+#include <grabber/windows/DX/MonitorIdentity.h>
 #include <grabber/windows/DX/VertexShaderHyperHDR.h>
 #include <grabber/windows/DX/PixelShaderHyperHDR.h>
 
@@ -174,16 +175,19 @@ bool DxGrabber::init()
 		{
 			_retryTimer->setInterval(5000);
 			_retryTimer->start();
-			Error(_log, "User selected '{:s}' device is currently not available and the 'auto' discovery is disabled. Retry in {:.1f} sec...", (_deviceName), _retryTimer->interval()/1000.0);
+			if (_deviceName.startsWith(QStringLiteral("\\\\.\\DISPLAY"), Qt::CaseInsensitive))
+				Error(_log, "The saved monitor selection '{:s}' uses an unstable DISPLAY number. Please select the monitor again in the screen capture settings and save to use its stable monitor ID.", (_deviceName));
+			else
+				Error(_log, "User selected '{:s}' device is currently not available and the 'auto' discovery is disabled. Retry in {:.1f} sec...", (_deviceName), _retryTimer->interval()/1000.0);
 			return false;
 		}
 
 		if (autoDiscovery)
 		{
 			Debug(_log, "Forcing auto discovery device");
-			if (!_deviceProperties.isEmpty())
+			if (!_autoDevice.isEmpty())
 			{
-				foundDevice = _deviceProperties.firstKey();
+				foundDevice = _autoDevice;
 				Debug(_log, "Auto discovery set to {:s}", (foundDevice));
 			}
 		}
@@ -206,6 +210,13 @@ bool DxGrabber::init()
 			connect(this, &Grabber::SignalNewCapturedFrame, this, &DxGrabber::cacheHandler, Qt::UniqueConnection);
 			_initialized = true;
 		}
+		else
+		{
+			// The topology/identity lookup can change between discovery and opening.
+			// Retry the same stable selection, never another monitor.
+			_retryTimer->setInterval(5000);
+			_retryTimer->start();
+		}
 	}
 
 	return _initialized;
@@ -217,11 +228,16 @@ void DxGrabber::getDevices()
 	enumerateDevices(false);
 }
 
-void DxGrabber::enumerateDevices(bool /*silent*/)
+void DxGrabber::enumerateDevices(bool silent)
 {
 	IDXGIFactory1* pFactory = NULL;
+	const auto monitors = MonitorIdentity::enumerate();
+	// Preserve the old auto-selection order (including MULTI-MONITOR priority)
+	// without letting volatile DISPLAY names become saved configuration values.
+	QMap<QString, QString> autoDevices;
 
 	_deviceProperties.clear();
+	_autoDevice.clear();
 
 	if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory), (void**)&pFactory)))
 	{
@@ -244,20 +260,37 @@ void DxGrabber::enumerateDevices(bool /*silent*/)
 			DXGI_OUTPUT_DESC oDesc;
 			pOutput->GetDesc(&oDesc);
 
-			QString dev = QString::fromWCharArray(oDesc.DeviceName) + "|" + QString::fromWCharArray(pDesc.Description);
-			_deviceProperties.insert(dev, properties);
+			const QString dev = QString::fromStdWString(MonitorIdentity::deviceKey(monitors, pDesc.AdapterLuid, oDesc.DeviceName));
+			if (!dev.isEmpty())
+			{
+				properties.name = QString::fromWCharArray(oDesc.DeviceName) + " | " + QString::fromWCharArray(pDesc.Description);
+				for (const auto& monitor : monitors)
+				{
+					if (dev == "MONITOR:" + QString::fromStdWString(monitor.stableId) && !monitor.friendlyName.empty())
+						properties.name = QString::fromStdWString(monitor.friendlyName) + " | " + properties.name;
+				}
+				_deviceProperties.insert(dev, properties);
+				autoDevices.insert(QString::fromWCharArray(oDesc.DeviceName) + "|" + QString::fromWCharArray(pDesc.Description), dev);
+			}
+			else if (!silent)
+				Warning(_log, "No unique stable monitor ID for {:s}. This output is unavailable for individual selection (requires Windows 10 1809 or newer and a non-cloned display).", QString::fromWCharArray(oDesc.DeviceName));
 
 			SafeRelease(&pOutput);
 		}
 
 		if (j > 1)
 		{
-			_deviceProperties.insert(MULTI_MONITOR + "|" + QString::fromWCharArray(pDesc.Description), properties);
+			DeviceProperties multiProperties;
+			const QString multiName = MULTI_MONITOR + "|" + QString::fromWCharArray(pDesc.Description);
+			_deviceProperties.insert(multiName, multiProperties);
+			autoDevices.insert(multiName, multiName);
 		}
 
 		SafeRelease(&pAdapter);
 	}
 	SafeRelease(&pFactory);
+	if (!autoDevices.isEmpty())
+		_autoDevice = autoDevices.first();
 }
 
 bool DxGrabber::start()
@@ -298,6 +331,8 @@ void DxGrabber::stop()
 
 bool DxGrabber::initDirectX(QString selectedDeviceName)
 {
+	// Resolve again when opening: DISPLAY numbers may have changed since discovery.
+	const auto monitors = MonitorIdentity::enumerate();
 	bool result = false, exitNow = false;
 	IDXGIFactory2* pFactory = NULL;
 
@@ -327,7 +362,7 @@ bool DxGrabber::initDirectX(QString selectedDeviceName)
 			DXGI_OUTPUT_DESC oDesc{};
 			pOutput->GetDesc(&oDesc);
 
-			QString currentName = (QString::fromWCharArray(oDesc.DeviceName) + "|" + QString::fromWCharArray(pDesc.Description));
+			QString currentName = QString::fromStdWString(MonitorIdentity::deviceKey(monitors, pDesc.AdapterLuid, oDesc.DeviceName));
 
 			exitNow = (currentName == selectedDeviceName) || _multiMonitor;
 
@@ -418,6 +453,18 @@ bool DxGrabber::initDirectX(QString selectedDeviceName)
 
 							DXGI_FORMAT rgbFormat = DXGI_FORMAT_B8G8R8A8_UNORM;
 							status = pOutput6->DuplicateOutput1(_d3dDevice, 0, 1, &rgbFormat, &display->d3dDuplicate);
+						}
+
+						if (CHECK(status) && !_multiMonitor)
+						{
+							// Do not publish a duplication opened while hotplug reassigned the
+							// source/connector. Access-lost restarts use the same stable ID.
+							const auto currentMonitors = MonitorIdentity::enumerate();
+							if (currentName != QString::fromStdWString(MonitorIdentity::deviceKey(currentMonitors, pDesc.AdapterLuid, oDesc.DeviceName)))
+							{
+								Warning(_log, "Monitor topology changed while opening the selected display. Retrying its stable ID.");
+								status = DXGI_ERROR_ACCESS_LOST;
+							}
 						}
 
 						if (CHECK(status))

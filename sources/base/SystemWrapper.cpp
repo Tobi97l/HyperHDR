@@ -211,6 +211,7 @@ QJsonObject SystemWrapper::getJsonInfo()
 {
 	QJsonObject systemDevice;
 	QJsonArray  systemModes;
+	QJsonObject modeNames;
 
 	systemDevice["device"] = getGrabberInfo();
 
@@ -219,9 +220,13 @@ QJsonObject SystemWrapper::getJsonInfo()
 	for (const auto& devicePath : list)
 	{
 		systemModes.append(devicePath);
+		const QString name = _grabber->getVideoDeviceName(devicePath);
+		if (!name.isEmpty() && name != Grabber::AUTO_SETTING)
+			modeNames[devicePath] = name;
 	}
 
 	systemDevice["modes"] = systemModes;
+	systemDevice["mode_names"] = modeNames;
 
 	return systemDevice;
 }

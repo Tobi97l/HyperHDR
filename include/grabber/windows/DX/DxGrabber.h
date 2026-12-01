@@ -138,6 +138,7 @@ private:
 	HRESULT deepScaledCopy(DisplayHandle& display, ID3D11Texture2D* source);
 
 	QString					_configurationPath;
+	QString					_autoDevice;
 	QTimer*					_timer;
 	QTimer*					_retryTimer;
 	bool					_multiMonitor;
