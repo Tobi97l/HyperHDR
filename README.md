@@ -1,3 +1,24 @@
+# HyperHDR – Windows Monitor Fix
+
+## What this fork does
+
+This fork improves monitor selection in HyperHDR on Windows. Windows sometimes changes display numbers such as `DISPLAY1` and `DISPLAY2`. This can cause HyperHDR to capture the wrong screen.
+
+When you select a monitor manually, this fork remembers that physical monitor using a more stable ID.
+
+**The benefits:**
+- Less chance of capturing the wrong screen.
+- Less need to choose your monitor again after restarts or standby.
+- Your choice is kept when the monitor is temporarily missing. HyperHDR waits for it instead of choosing another screen.
+
+**Windows test download:** [Pre-release with this fix](https://github.com/Tobi97l/HyperHDR/releases/tag/v24.0.0-beta.0-monitorfix.1).
+
+This is an unofficial fork, and the Windows test installer is **unsigned**. See the [compatibility notes](tests/monitor_identity/README.md#implementation-and-compatibility) for requirements and hardware limitations.
+
+The original HyperHDR project information is kept below. Its official downloads and code-signing information refer to upstream HyperHDR, not this fork's test installer.
+
+---
+
 ![C++20](https://img.shields.io/badge/Language-C%2B%2B20-blue) ![CMake](https://img.shields.io/badge/Build%20System-CMake-orange) ![MIT](https://img.shields.io/badge/License-MIT-brightgreen) ![Objective‑C++](https://img.shields.io/badge/Language-Objective‑C%2B%2B-lightblue) ![JavaScript](https://img.shields.io/badge/Language-JavaScript-teal) ![HTML](https://img.shields.io/badge/Language-HTML-orange) ![Linear Algebra](https://img.shields.io/badge/Linear%20Algebra-Vector%20Computations-maroon) ![JSON API](https://img.shields.io/badge/JSON%20API-supported-blue) ![Bootstrap 5](https://img.shields.io/badge/UI‑Framework-Bootstrap%205-purple) ![DirectX](https://img.shields.io/badge/DirectX-supported-lightblue) ![Wayland‑PipeWire](https://img.shields.io/badge/Wayland‑PipeWire-supported-teal) ![Sound Reactive](https://img.shields.io/badge/Sound-Reactive-brightgreen) ![MQTT](https://img.shields.io/badge/MQTT-supported-orange) ![mDNS‑Zeroconf](https://img.shields.io/badge/mDNS‑Zeroconf-supported-lightblue) ![USB Grabbers](https://img.shields.io/badge/USB%20Grabbers-enabled-blueviolet) ![Raspberry Pi ARM](https://img.shields.io/badge/Raspberry%20Pi‑ARM-64bit-brightgreen) ![x64](https://img.shields.io/badge/Architecture-x64-blue) ![ARM](https://img.shields.io/badge/Architecture-ARM-orange) ![WLED](https://img.shields.io/badge/WLED-supported-brightgreen) ![Home Assistant](https://img.shields.io/badge/Home%20Assistant-supported-orange) ![Adalight](https://img.shields.io/badge/Adalight-supported-purple)
 
 ## About
