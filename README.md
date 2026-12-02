@@ -4,7 +4,7 @@
 
 This fork improves monitor selection in HyperHDR on Windows. Windows sometimes changes display numbers such as `DISPLAY1` and `DISPLAY2`. This can cause HyperHDR to capture the wrong screen.
 
-When you select a monitor manually, this fork remembers that physical monitor using a more stable ID.
+When you select a monitor manually, this fork remembers that physical monitor using a more stable ID (DisplayTarget.StableMonitorId).
 
 **The benefits:**
 - Less chance of capturing the wrong screen.
