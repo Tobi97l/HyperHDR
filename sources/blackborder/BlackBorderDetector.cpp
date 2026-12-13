@@ -1,5 +1,6 @@
-#include <iostream>
-#include <utils/Logger.h>
+#include <algorithm>
+#include <array>
+#include <bit>
 
 // BlackBorders includes
 #include <blackborder/BlackBorderDetector.h>
@@ -151,46 +152,54 @@ BlackBorder BlackBorderDetector::process_classic(const Image<ColorRgb>& image) c
 
 
 ///
-/// letterbox detection mode (5lines top-bottom only detection)
+/// Letterbox detection: require matching edges across both sides of the frame.
 BlackBorder BlackBorderDetector::process_letterbox(const Image<ColorRgb>& image) const
 {
-	// test center and 25%, 75% of width
-	// 25 and 75 will check both top and bottom
-	// center will only check top (minimise false detection of captions)
-	int width = image.width();
-	int height = image.height();
-	int width25percent = width / 4;
-	int height33percent = height / 3;
-	int width75percent = width25percent * 3;
-	int xCenter = width / 2;
+	const int width = image.width();
+	const int height = image.height();
+	const BlackBorder unknown{ true, -1, 0 };
+	if (width < 12 || height < 3)
+		return unknown;
 
-
-	int firstNonBlackYPixelIndex = -1;
-
-	height--; // remove 1 pixel to get end pixel index
-
-	// find first Y pixel of the image
-	for (int y = 0; y < height33percent; ++y)
+	// Probe the outer thirds, leaving the centre free for titles and subtitles.
+	// Count only the first transition in each column, never a later bright row.
+	const int tolerance = std::max(1, height / 200);
+	int firstEdge = -1;
+	std::array<unsigned, 4> hits{}; // top left, top right, bottom left, bottom right
+	for (int y = 0; y < height / 3; ++y)
 	{
-		if (!isBlack(image(xCenter, y))
-			|| !isBlack(image(width25percent, y))
-			|| !isBlack(image(width75percent, y))
-			|| !isBlack(image(width25percent, (height - y)))
-			|| !isBlack(image(width75percent, (height - y))))
+		for (int i = 0; i < 4; ++i)
 		{
-			firstNonBlackYPixelIndex = y;
-			break;
+			const int x = (2 * i + 1) * width / 24;
+			const int oppositeX = width - 1 - x;
+			const int oppositeY = height - 1 - y;
+			const unsigned bit = 1u << i;
+			if (!isBlack(image(x, y))) hits[0] |= bit;
+			if (!isBlack(image(oppositeX, y))) hits[1] |= bit;
+			if (!isBlack(image(x, oppositeY))) hits[2] |= bit;
+			if (!isBlack(image(oppositeX, oppositeY))) hits[3] |= bit;
+		}
+
+		if (firstEdge < 0 && (hits[0] || hits[1] || hits[2] || hits[3]))
+		{
+			if (y == 0)
+				return { false, 0, 0 };
+			firstEdge = y;
+		}
+		if (firstEdge >= 0)
+		{
+			// Even a wide centred window can cover three probes per corner.
+			// Require the outermost column on each side at the top or bottom.
+			const bool reachesLeft = (hits[0] | hits[2]) & 1u;
+			const bool reachesRight = (hits[1] | hits[3]) & 1u;
+			if (reachesLeft && reachesRight &&
+				std::all_of(hits.begin(), hits.end(), [](unsigned mask) { return std::popcount(mask) >= 3; }))
+				return { false, firstEdge, 0 };
+			if (y - firstEdge >= tolerance)
+				return unknown;
 		}
 	}
-
-	// Construct result
-	BlackBorder detectedBorder{};
-
-	detectedBorder.unknown = firstNonBlackYPixelIndex == -1;
-	detectedBorder.horizontalSize = firstNonBlackYPixelIndex;
-	detectedBorder.verticalSize = 0;
-
-	return detectedBorder;
+	return unknown;
 }
 
 ///
