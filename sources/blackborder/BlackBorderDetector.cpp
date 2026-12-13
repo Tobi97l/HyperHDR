@@ -170,42 +170,47 @@ BlackBorder BlackBorderDetector::process_letterbox(const Image<ColorRgb>& image)
 		return unknown;
 
 	// Probe the outer thirds, leaving the centre free for titles and subtitles.
-	// Count only the first transition in each column, never a later bright row.
+	// Start the tolerance window only at an edge spanning both sides of a row.
 	const int tolerance = std::max(1, height / 200);
 	int firstEdge = -1;
 	std::array<unsigned, 4> hits{}; // top left, top right, bottom left, bottom right
 	for (int y = 0; y < height / 3; ++y)
 	{
+		std::array<unsigned, 4> row{};
 		for (int i = 0; i < 4; ++i)
 		{
 			const int x = (2 * i + 1) * width / 24;
 			const int oppositeX = width - 1 - x;
 			const int oppositeY = height - 1 - y;
 			const unsigned bit = 1u << i;
-			if (!isBlack(image(x, y))) hits[0] |= bit;
-			if (!isBlack(image(oppositeX, y))) hits[1] |= bit;
-			if (!isBlack(image(x, oppositeY))) hits[2] |= bit;
-			if (!isBlack(image(oppositeX, oppositeY))) hits[3] |= bit;
+			if (!isBlack(image(x, y))) row[0] |= bit;
+			if (!isBlack(image(oppositeX, y))) row[1] |= bit;
+			if (!isBlack(image(x, oppositeY))) row[2] |= bit;
+			if (!isBlack(image(oppositeX, oppositeY))) row[3] |= bit;
 		}
 
-		if (firstEdge < 0 && (hits[0] || hits[1] || hits[2] || hits[3]))
+		if (firstEdge < 0)
 		{
+			// Discard isolated overlays entirely: a webcam at the bottom edge
+			// must neither imply fullscreen nor contribute hits to the film edge.
+			if (!(row[0] && row[1]) && !(row[2] && row[3]))
+				continue;
 			if (y == 0)
 				return { false, 0, 0 };
 			firstEdge = y;
 		}
-		if (firstEdge >= 0)
-		{
-			// Even a wide centred window can cover three probes per corner.
-			// Require the outermost column on each side at the top or bottom.
-			const bool reachesLeft = (hits[0] | hits[2]) & 1u;
-			const bool reachesRight = (hits[1] | hits[3]) & 1u;
-			if (reachesLeft && reachesRight &&
-				std::all_of(hits.begin(), hits.end(), [](unsigned mask) { return std::popcount(mask) >= 3; }))
-				return { false, firstEdge, 0 };
-			if (y - firstEdge >= tolerance)
-				return unknown;
-		}
+		for (size_t corner = 0; corner < hits.size(); ++corner)
+			hits[corner] |= row[corner];
+
+		// Even a wide centred window can cover three probes per corner.
+		// Require the outermost column on each side at the top or bottom.
+		const bool reachesLeft = (hits[0] | hits[2]) & 1u;
+		const bool reachesRight = (hits[1] | hits[3]) & 1u;
+		if (reachesLeft && reachesRight &&
+			std::all_of(hits.begin(), hits.end(), [](unsigned mask) { return std::popcount(mask) >= 3; }))
+			return { false, firstEdge, 0 };
+		if (y - firstEdge >= tolerance)
+			return unknown;
 	}
 	return unknown;
 }
