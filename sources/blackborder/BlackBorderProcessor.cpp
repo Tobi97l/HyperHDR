@@ -182,6 +182,11 @@ bool BlackBorderProcessor::process(const Image<ColorRgb>& image)
 	}
 	else if (_detectionMode == "letterbox") {
 		imageBorder = _borderDetector->process_letterbox(image);
+		// A blackout gives no evidence of a format change. Pause the counters
+		// only for an active letterbox, not for dark scenes with visible content.
+		if (imageBorder.unknown && !_currentBorder.unknown && _currentBorder.horizontalSize > 0 &&
+			_borderDetector->isBlackFrame(image))
+			return false;
 	}
 	// add blur to the border
 	if (imageBorder.horizontalSize > 0)

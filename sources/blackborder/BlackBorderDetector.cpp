@@ -151,7 +151,15 @@ BlackBorder BlackBorderDetector::process_classic(const Image<ColorRgb>& image) c
 }
 
 
-///
+bool BlackBorderDetector::isBlackFrame(const Image<ColorRgb>& image) const
+{
+	// Check all packed RGB channels, including the centre skipped by the edge probes.
+	const auto* pixels = image.rawMem();
+	const auto bytes = static_cast<size_t>(image.width()) * image.height() * 3;
+	return bytes != 0 && std::all_of(pixels, pixels + bytes,
+		[this](uint8_t channel) { return channel < _blackborderThreshold; });
+}
+
 /// Letterbox detection: require matching edges across both sides of the frame.
 BlackBorder BlackBorderDetector::process_letterbox(const Image<ColorRgb>& image) const
 {

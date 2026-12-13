@@ -20,6 +20,11 @@ int main()
 					image(x, y) = content || text ? ColorRgb{ 255, 80, 10 } : ColorRgb{ 5, 5, 5 };
 				}
 			const auto result = detector.process_letterbox(image);
+			if (detector.isBlackFrame(image) != (top == height))
+			{
+				std::cerr << name << ": incorrect blackout classification\n";
+				++failures;
+			}
 			if (result.unknown != (expected < 0) || result.horizontalSize != expected || result.verticalSize != 0)
 			{
 				std::cerr << name << " at width " << width << ": expected " << expected << ", got " << result.horizontalSize << '\n';
@@ -28,6 +33,11 @@ int main()
 		};
 
 		check("black", -1, 0, height, 0);
+		// At 5%, every channel must be below ceil(255 * 0.05) = 13.
+		image(width - 1, height - 1) = { 12, 12, 12 };
+		if (!detector.isBlackFrame(image)) ++failures;
+		image(width - 1, height - 1).blue = 13;
+		if (detector.isBlackFrame(image)) ++failures;
 		check("full frame", 0, 0, 0, 0);
 		check("bright centre", -1, width / 3, bar, bar);
 		check("wide centred window", -1, width / 10, bar, bar);
